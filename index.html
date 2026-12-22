@@ -1,0 +1,463 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Wing load test</title>
+<meta name="claude:search" content="3D aircraft wing structural test for phones. Choose a weight up to 4000 kg, hang it on the wing and watch spars, ribs, skin, bolts and rivets bend, yield, buckle and break in real time. A stress test simulator for an aluminium light aircraft wing.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: 3D wing, weight control, readouts */
+:root{color-scheme:dark;--bg:#11151a;--panel:#1b222a;--ink:#e9eef3;--dim:#93a1ad;--line:#323c46;--acc:#ffc247;--bad:#ff6257}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px}
+h1{font-size:18px;margin:0}
+canvas{width:100%;height:380px;display:block;touch-action:none}
+button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;font:600 14px system-ui}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+#hang{background:var(--acc);color:#221600;border:0}
+#test{background:var(--bad);color:#1d0503;border:0;font-weight:700}
+.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.presets button{padding:8px 4px;font-size:12px}
+label{display:block;font-size:13px;color:var(--dim)}label output{float:right;color:var(--ink);font-weight:600;font-size:18px}
+input[type=range]{width:100%;height:36px;accent-color:var(--acc)}
+input[type=range]:disabled{opacity:.6}
+.marks{position:relative;height:14px;margin:-6px 10px 0;font-size:10px;color:var(--dim)}
+.marks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.marks span::before{content:"";position:absolute;left:50%;top:-6px;width:1px;height:6px;background:currentColor}
+.g{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.g div{background:var(--panel);border-radius:6px;padding:8px 10px;font-size:11px;color:var(--dim);min-width:0}
+.g b{display:block;color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums;margin-top:2px}
+.g b.warn{color:var(--acc)}
+.g b.bad{color:var(--bad)}
+.legend .bar{height:8px;border-radius:4px;background:linear-gradient(90deg,hsl(216,75%,55%),hsl(162,75%,48%),hsl(108,75%,48%),hsl(54,75%,50%),hsl(0,80%,55%))}
+.legend .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:3px}
+#res{background:var(--panel);border:1px solid var(--acc);border-radius:8px;padding:10px 12px;font-size:13px}
+#res h2{font-size:14px;margin:0 0 6px;color:var(--acc)}
+#res p{margin:2px 0;color:var(--ink)}
+#res .note{color:var(--dim);font-size:12px;margin-top:6px}
+#log{min-height:5em;margin:0;padding-left:18px;font-size:13px;color:var(--bad)}
+p{margin:0;color:var(--dim);font-size:13px;line-height:1.5}
+</style>
+<main>
+<h1>8 m aluminium wing load test</h1>
+<canvas id="c" role="img" aria-label="3D wing fixed at one end. Drag to rotate, pinch to zoom."></canvas>
+<p id="err" hidden>The 3D view could not load. Check your connection and reload.</p>
+<div class="presets" role="group" aria-label="Load presets">
+<button type="button" data-kg="0">Empty</button>
+<button type="button" data-kg="600">1 g cruise</button>
+<button type="button" data-kg="1200">2 g hard landing</button>
+<button type="button" data-kg="2280">3.8 g limit</button>
+</div>
+<label for="kg">Weight<output id="kgo">500 kg</output></label>
+<input type="range" id="kg" min="0" max="4000" step="50" value="500">
+<div class="marks" aria-hidden="true"><span style="left:57%">limit 2280 kg · 3.8 g</span><span style="left:85.5%">ultimate 3420 kg · 5.7 g</span></div>
+<label for="pos">Where it hangs, from the wall<output id="poso">8.0 m</output></label>
+<input type="range" id="pos" min="2" max="16" value="16">
+<div class="row"><button id="hang">Hang weight</button><button id="off">Remove weight</button><button id="reset">New wing</button></div>
+<div class="row"><button id="slow" aria-pressed="false">Slow motion</button><button id="skin">Skin: solid</button><button id="view">Reset view</button></div>
+<button id="test">Test to failure</button>
+<div class="g">
+<div>Bend at tip<b id="bend">0 cm</b></div><div>Highest stress<b id="str">0 MPa</b></div>
+<div>Root bolt load<b id="bolt">0%</b></div><div>Load factor<b id="gload">0.00 g</b></div>
+<div>Broken parts<b id="brk">0</b></div><div>Sheared fasteners<b id="shr">0</b></div>
+<div>Speed<b id="spd">1.00x</b></div><div>Status<b id="stat">Safe</b></div>
+</div>
+<div class="legend" aria-hidden="true"><div class="bar"></div><div class="lbl"><span>Relaxed</span><span>Half strength</span><span>Failing</span></div></div>
+<section id="res" hidden aria-live="polite"></section>
+<ul id="log" aria-live="polite"></ul>
+<p>Switch the skin to see-through to look inside. There, colour shows how close each part is to failing: blue is relaxed, green, yellow, then red.</p>
+<p>The wing is sized for a 600 kg light aircraft. Limit load is 3.8 g (2280 kg with the weight at the tip). Ultimate load is 5.7 g (3420 kg). "Test to failure" adds weight on its own until the wing yields and then breaks, and shows the result.</p>
+<p>The model is a 3D frame of elastic-plastic 7075-T6 parts with gravity, buckling, and bolt and rivet shear limits. It is a simplification of a real wing: skin panels are represented by braces, fasteners act as a strength limit per joint, and there is no crack growth or fatigue. Wires, cables and the fuel line hang and snap but add no strength, and skin tearing is shown in whole strips. Do not use it to design anything that flies.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+//PHYSICS
+const E=71.7e9,SY=503e6,SU=572e6,EPF=.09,RHO=2810,G=9.81,H=(SU-SY)/EPF,DT=4e-5,BAYS=16,BL=.5,FLOOR=-3.2;
+const BOLT={rivet:2650,an4:16400,an6:37000};
+const AC_MASS=600,G_LIMIT=3.8,G_ULT=5.7,LIMIT_KG=AC_MASS*G_LIMIT,ULT_KG=AC_MASS*G_ULT,MAXKG=4000,TEST_RATE=600;
+let N,M,px,py,pz,vx,vy,vz,fx,fy,fz,ms,fixed,mem,skins,P0,load,stats,log,debris,time;
+const nid=(s,c,t)=>(s*3+c)*2+t; // station, chord position 0..2, 0 bottom 1 top
+function build(){
+  N=(BAYS+1)*6;const A=()=>new Float64Array(N);
+  px=A();py=A();pz=A();vx=A();vy=A();vz=A();fx=A();fy=A();fz=A();ms=A();fixed=new Uint8Array(N);
+  mem=[];skins=[];debris=[];log=[];time=0;
+  load={kg:0,target:0,station:BAYS,rate:null};
+  stats={broken:0,sheared:0,maxS:0,root:0,use:0,yielded:false,yieldKg:0,failKg:null,failName:'',failBend:0,failG:0};
+  for(let s=0;s<=BAYS;s++){const depth=.24-.11*s/BAYS;
+    for(let c=0;c<3;c++)for(let t=0;t<2;t++){const i=nid(s,c,t);px[i]=s*BL;py[i]=(t-.5)*depth*(c===1?1.08:1);pz[i]=(1-c)*.42;fixed[i]=s===0?1:0;ms[i]=.15}}
+  // add a part: area m2, compression limit Pa, fasteners per end
+  function part(a,b,area,comp,type,count,name,kind){
+    const L=Math.hypot(px[a]-px[b],py[a]-py[b],pz[a]-pz[b]),m=area*L*RHO;
+    ms[a]+=m/2;ms[b]+=m/2;
+    mem.push({a,b,L,A:area,comp,type,count,name,kind,ep:0,pe:0,dead:false,buckled:false,S:0,use:0,F:0});
+    return mem.length-1;
+  }
+  for(let s=0;s<=BAYS;s++){
+    const where=' at '+(s*BL).toFixed(1)+' m',k=1-.55*s/BAYS;
+    if(s>0){ // rib
+      for(let t=0;t<2;t++)for(let c=0;c<2;c++)part(nid(s,c,t),nid(s,c+1,t),160e-6,160e6,'rivet',14,'rib flange'+where,'rib');
+      for(let c=0;c<3;c++)part(nid(s,c,0),nid(s,c,1),180e-6,200e6,'rivet',10,'rib post'+where,'rib');
+      for(let c=0;c<2;c++){part(nid(s,c,0),nid(s,c+1,1),90e-6,70e6,'rivet',6,'rib web'+where,'rib');part(nid(s,c,1),nid(s,c+1,0),90e-6,70e6,'rivet',6,'rib web'+where,'rib')}
+    }
+    if(s===BAYS)break;
+    const bay=' at '+(s*BL).toFixed(1)+'-'+((s+1)*BL).toFixed(1)+' m';
+    for(let c=0;c<3;c++)for(let t=0;t<2;t++){
+      const main=c!==1,area=(main?(c===0?700e-6:500e-6):260e-6)*k;
+      const name=(main?(c===0?'front':'rear')+' spar cap':'stringer')+(t?' top':' bottom')+bay;
+      // caps are continuous; only the wall fitting is bolted
+      part(nid(s,c,t),nid(s+1,c,t),area,main?430e6:300e6,s===0?(main?'an6':'an4'):'rivet',s===0?(main?(c===0?8:6):6):999,name,main?'cap':'stringer');
+    }
+    for(const c of [0,2]){const nm=(c?'rear':'front')+' spar web'+bay,area=(c?260e-6:340e-6)*(1-.25*s/BAYS);
+      part(nid(s,c,0),nid(s+1,c,1),area,150e6,s?'rivet':'an4',s?16:4,nm,'web');
+      part(nid(s,c,1),nid(s+1,c,0),area,150e6,s?'rivet':'an4',s?16:4,nm,'web')}
+    for(let t=0;t<2;t++)for(let c=0;c<2;c++){
+      const nm=(t?'top':'bottom')+' skin'+bay;
+      const d1=part(nid(s,c,t),nid(s+1,c+1,t),200e-6*k,45e6,'rivet',14,nm,'skin');
+      const d2=part(nid(s,c+1,t),nid(s+1,c,t),200e-6*k,45e6,'rivet',14,nm,'skin');
+      skins.push({n:[nid(s,c,t),nid(s+1,c,t),nid(s+1,c+1,t),nid(s,c+1,t)],d1,d2});
+    }
+  }
+  M=mem.length;
+}
+function fail(m,why,byBolt){
+  if(stats.broken===0){stats.failKg=load.kg;stats.failName=m.name+' '+why;stats.failBend=Math.round((restY-tipY())*100);stats.failG=load.kg/AC_MASS}
+  m.dead=true;m.S=0;m.use=0;stats.broken++;
+  if(byBolt)stats.sheared+=m.count;
+  if(log.length<40)log.push(time.toFixed(2)+' s: '+m.name+' '+why);
+  const a=m.a,b=m.b;
+  if(debris.length<80)debris.push({x:(px[a]+px[b])/2,y:(py[a]+py[b])/2,z:(pz[a]+pz[b])/2,dx:(px[b]-px[a])/2,dy:(py[b]-py[a])/2,dz:(pz[b]-pz[a])/2,vx:(vx[a]+vx[b])/2,vy:(vy[a]+vy[b])/2,vz:(vz[a]+vz[b])/2,kind:m.kind});
+}
+function step(){
+  time+=DT;
+  // weight is lowered on over about a second so it does not shock the wing
+  const d=load.target-load.kg,rate=d>0?(load.rate||Math.max(800,load.target)):8000;
+  load.kg+=Math.sign(d)*Math.min(Math.abs(d),rate*DT);
+  const extra=load.kg/6,s0=load.station*6;
+  for(let i=0;i<N;i++){const m=ms[i]+(i>=s0&&i<s0+6?extra:0);fx[i]=-1.2*m*vx[i];fy[i]=-m*G-1.2*m*vy[i];fz[i]=-1.2*m*vz[i]}
+  for(let j=0;j<M;j++){
+    const m=mem[j];if(m.dead)continue;
+    const a=m.a,b=m.b,dx=px[b]-px[a],dy=py[b]-py[a],dz=pz[b]-pz[a],len=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    const eps=len/m.L-1;
+    let S=E*(eps-m.ep);
+    const limit=SY+H*m.pe;
+    if(S>limit||S<-limit){const d=(Math.abs(S)-limit)/(E+H)*Math.sign(S);m.ep+=d;m.pe+=Math.abs(d);if(!stats.yielded){stats.yielded=true;stats.yieldKg=load.kg}S=E*(eps-m.ep);if(m.pe>EPF){fail(m,'tore apart');continue}}
+    if(S<0){const cr=m.buckled?m.comp*.35:m.comp;if(S<-cr){if(!m.buckled&&m.kind!=='skin'){m.buckled=true;if(log.length<40)log.push(time.toFixed(2)+' s: '+m.name+' buckled')}S=m.buckled?-m.comp*.35:-cr;
+      if(eps<-.06){fail(m,'crushed');continue}}}
+    const F=S*m.A;
+    m.S=S;m.F=F;
+    const joint=m.count*BOLT[m.type];
+    if(Math.abs(F)>joint){fail(m,'sheared its '+m.count+(m.type==='rivet'?' rivets':' bolts'),true);continue}
+    m.use=Math.max(Math.abs(F)/joint,S>0?S/SU:-S/m.comp);
+    // axial force plus material damping along the part
+    const rv=((vx[b]-vx[a])*dx+(vy[b]-vy[a])*dy+(vz[b]-vz[a])*dz)/len;
+    const T=(F+rv*E*m.A/m.L*2.5e-5)/len;
+    fx[a]+=T*dx;fy[a]+=T*dy;fz[a]+=T*dz;fx[b]-=T*dx;fy[b]-=T*dy;fz[b]-=T*dz;
+  }
+  for(let i=0;i<N;i++){
+    if(fixed[i])continue;
+    const k=DT/(ms[i]+(i>=s0&&i<s0+6?extra:0));
+    vx[i]+=fx[i]*k;vy[i]+=fy[i]*k;vz[i]+=fz[i]*k;
+    px[i]+=vx[i]*DT;py[i]+=vy[i]*DT;pz[i]+=vz[i]*DT;
+    if(py[i]<FLOOR){py[i]=FLOOR;vy[i]=0;vx[i]*=.99;vz[i]*=.99}
+  }
+}
+function measure(){
+  let s=0,r=0,u=0;
+  for(let j=0;j<M;j++){const m=mem[j];if(m.dead)continue;s=Math.max(s,Math.abs(m.S));u=Math.max(u,m.use);if(m.type!=='rivet')r=Math.max(r,Math.abs(m.F)/(m.count*BOLT[m.type]))}
+  stats.maxS=s/1e6;stats.root=r*100;stats.use=u;
+}
+const tipY=()=>(py[nid(BAYS,1,0)]+py[nid(BAYS,1,1)])/2;
+//ENDPHYSICS
+const $=id=>document.getElementById(id);
+build();
+let restY=0,slow=false,shown=0,hung=false,test=null;
+function settle(){for(let i=0;i<50000;i++)step();restY=tipY();time=0}
+settle();
+
+// ---- airfoil skin wrapped over the structure ----
+const US=[0,.025,.08,.22,.36,.5,.64,.78,.9,1],CHORD=1.5,NU=US.length,SPAR=[.22,.5,.78];
+function foil(u,thk,top){const y=5*thk*(.2969*Math.sqrt(u)-.126*u-.3516*u*u+.2843*u**3-.1015*u**4),camber=.02*Math.sin(Math.PI*u)*CHORD;return camber+(top?y:-y)*CHORD}
+const P3=i=>new THREE.Vector3(px[i],py[i],pz[i]);
+function skinPoint(s,u,top,out){
+  const t=top?1:0,thk=(.27-.11*s/BAYS)/CHORD;
+  const c=u<.5?0:1,f=Math.max(0,Math.min(1,(u-SPAR[c])/(SPAR[c+1]-SPAR[c])));
+  const i0=nid(s,c,t),i1=nid(s,c+1,t),b0=nid(s,c,1-t),b1=nid(s,c+1,1-t);
+  out.set(px[i0]+(px[i1]-px[i0])*f,py[i0]+(py[i1]-py[i0])*f,pz[i0]+(pz[i1]-pz[i0])*f);
+  let ux=px[i0]-px[b0]+(px[i1]-px[b1]-px[i0]+px[b0])*f,uy=py[i0]-py[b0]+(py[i1]-py[b1]-py[i0]+py[b0])*f,uz=pz[i0]-pz[b0]+(pz[i1]-pz[b1]-pz[i0]+pz[b0])*f;
+  const h=Math.hypot(ux,uy,uz)||1;ux/=h;uy/=h;uz/=h;if(!top){ux=-ux;uy=-uy;uz=-uz}
+  // lift from the structural node out to the airfoil surface
+  const d=.24-.11*s/BAYS,node=(t-.5)*d*(1+.08*Math.max(0,1-Math.abs(u-.5)/.28));
+  let h2=foil(u,thk,top)-.02*CHORD*.7;
+  if(u>=SPAR[0]&&u<=SPAR[2])h2=top?Math.max(h2,node+.028):Math.min(h2,node-.028); // skin sits outside the spars
+  const dy=h2-node;
+  out.x+=ux*dy;out.y+=uy*dy;out.z+=uz*dy;
+  const over=u<SPAR[0]?SPAR[0]-u:u>SPAR[2]?u-SPAR[2]:0; // nose and trailing edge extend past the spars
+  if(over){const fr=nid(s,0,1),re=nid(s,2,1);let x=px[fr]-px[re],y=py[fr]-py[re],z=pz[fr]-pz[re];const l=Math.hypot(x,y,z)||1;out.x+=x/l*over*CHORD;out.y+=y/l*over*CHORD;out.z+=z/l*over*CHORD}
+  return out;
+}
+// ---- wiring, control cables and fuel line: particle ropes clipped to the ribs ----
+const ROPES=[
+  {name:'navigation light wire',col:0xd8342c,c:2,dy:.45,dz:.02,to:16,r:.011,snap:.25},
+  {name:'strobe wire',col:0xf2f2f2,c:2,dy:.2,dz:.06,to:16,r:.011,snap:.25},
+  {name:'ground wire',col:0x151515,c:2,dy:-.05,dz:.03,to:16,r:.011,snap:.25},
+  {name:'pitot heat wire',col:0xf0c020,c:0,dy:.2,dz:-.05,to:10,r:.011,snap:.25},
+  {name:'aileron cable up',col:0xaab4be,c:2,dy:.75,dz:-.03,to:12,r:.008,snap:.08},
+  {name:'aileron cable down',col:0xaab4be,c:2,dy:.8,dz:.05,to:12,r:.008,snap:.08},
+  {name:'fuel line',col:0x2f7fd0,c:0,dy:-.45,dz:-.08,to:6,r:.024,snap:.18}];
+let ropes=[];
+function anchor(d,x,o){ // point inside the wing at x metres from the root
+  const s=Math.min(BAYS-1,Math.floor(x/BL)),f=x/BL-s,at=(s,t,a)=>a[nid(s,d.c,t)];
+  const v=[px,py,pz].map(a=>{const lo=at(s,0,a)+(at(s+1,0,a)-at(s,0,a))*f,hi=at(s,1,a)+(at(s+1,1,a)-at(s,1,a))*f;return lo+(hi-lo)*(d.dy+.5)*.8});
+  o[0]=v[0];o[1]=v[1];o[2]=v[2]+d.dz;return o;
+}
+function makeRopes(){
+  ropes=ROPES.map(d=>{const n=d.to*2+1,p=new Float64Array(n*3),q=new Float64Array(n*3),clip=new Uint8Array(n),cut=new Uint8Array(n),t=[0,0,0],rest=[];
+    for(let i=0;i<n;i++){anchor(d,i*BL/2,t);p.set(t,i*3);q.set(t,i*3);clip[i]=i%2===0?1:0}
+    for(let i=0;i<n-1;i++)rest.push(Math.hypot(p[i*3+3]-p[i*3],p[i*3+4]-p[i*3+1],p[i*3+5]-p[i*3+2])*1.015);
+    return{d,n,p,q,clip,cut,rest}});
+}
+function ribBroken(s){for(const m of mem)if(m.dead&&m.kind==='rib'&&(m.a/6|0)===s&&(m.b/6|0)===s)return true;return false}
+function moveRopes(dt){
+  if(dt<=0)return;
+  const sub=Math.min(12,Math.ceil(dt/.0025)),h=dt/sub,t=[0,0,0],bad=[];
+  for(let s=0;s<=BAYS;s++)bad[s]=s>0&&ribBroken(s);
+  for(const r of ropes){const{p,q,n,clip,cut,rest,d}=r;
+    for(let k=0;k<sub;k++){
+      for(let i=1;i<n;i++){ // Verlet with gravity and air drag
+        for(let a=0;a<3;a++){const j=i*3+a,v=(p[j]-q[j])*.996;q[j]=p[j];p[j]+=v-(a===1?G*h*h:0)}
+        if(p[i*3+1]<FLOOR){p[i*3+1]=FLOOR;q[i*3]=p[i*3];q[i*3+2]=p[i*3+2]}
+      }
+      for(let i=0;i<n;i++)if(clip[i])p.set(anchor(d,i*BL/2,t),i*3);
+      for(let it=0;it<8;it++)for(let i=0;i<n-1;i++){
+        if(cut[i])continue;
+        const a=i*3,b=a+3,x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],l=Math.hypot(x,y,z)||1e-9;
+        if(l<=rest[i])continue; // a wire pulls but cannot push
+        const wa=clip[i]?0:1,wb=clip[i+1]?0:1;if(!(wa+wb))continue;
+        const f=(l-rest[i])/l/(wa+wb);
+        p[a]+=x*f*wa;p[a+1]+=y*f*wa;p[a+2]+=z*f*wa;p[b]-=x*f*wb;p[b+1]-=y*f*wb;p[b+2]-=z*f*wb;
+      }
+    }
+    for(let i=0;i<n;i++)if(i&&i<n-1&&clip[i]&&bad[i/2])clip[i]=0; // clip tears off a broken rib
+    for(let i=0;i<n-1;i++){if(cut[i])continue;const a=i*3,l=Math.hypot(p[a+3]-p[a],p[a+4]-p[a+1],p[a+5]-p[a+2]),e=l/rest[i]-1;
+      if(e>d.snap){cut[i]=1;if(log.length<40)log.push(time.toFixed(2)+' s: '+d.name+' snapped')}
+      else if(e>.02){ // too tight: pull the nearest inner clip out
+        if(clip[i]&&i>0)clip[i]=0;else if(clip[i+1]&&i+1<n-1)clip[i+1]=0}}
+  }
+}
+
+// ---- drawing ----
+let R=null,scene,cam,frameMesh,boltMesh,wireMesh,ends,skinMesh,rivets,flaps,block,rope,debMesh,navLight,yaw=.55,pitch=.36,zoom=1,skinMode=0;
+const cv=$('c');
+function view(){
+  R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+  scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(35,1,.1,200);
+  scene.add(new THREE.HemisphereLight(0xe6f0ff,0x2a2e34,.8));const sun=new THREE.DirectionalLight(0xffffff,.75);sun.position.set(3,6,4);scene.add(sun);
+  const box=new THREE.BoxGeometry(1,1,1),std=o=>new THREE.MeshStandardMaterial(o);
+  const inst=(g,m,n)=>{const x=new THREE.InstancedMesh(g,m,n);x.frustumCulled=false;scene.add(x);return x};
+  frameMesh=inst(box,std({metalness:.4,roughness:.45}),M);
+  boltMesh=inst(new THREE.SphereGeometry(1,6,4),std({color:0x39424a,metalness:.8,roughness:.35}),M*6);
+  const count=ropes.reduce((a,r)=>a+r.n-1,0),cylG=new THREE.CylinderGeometry(1,1,1,6);cylG.rotateZ(-Math.PI/2);
+  wireMesh=inst(cylG,std({roughness:.6}),count);
+  ends=inst(new THREE.SphereGeometry(1,6,4),std({color:0xd98a4b,metalness:.8,roughness:.3}),count*2);
+  debMesh=inst(box,std({color:0xc4ced6,metalness:.6,roughness:.4}),80);
+  // skin surface
+  const quads=BAYS*(NU-1)*2,g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(quads*18),3));
+  g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(quads*18),3));
+  skinMesh=new THREE.Mesh(g,std({vertexColors:true,metalness:.25,roughness:.38,side:THREE.DoubleSide,transparent:true,flatShading:true}));skinMesh.frustumCulled=false;scene.add(skinMesh);
+  const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(quads*9),3));
+  rivets=new THREE.Points(rg,new THREE.PointsMaterial({color:0x7d8891,size:.018}));rivets.frustumCulled=false;scene.add(rivets);
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(600),3));
+  flaps=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x222a31}));flaps.frustumCulled=false;scene.add(flaps);
+  navLight=new THREE.Mesh(new THREE.SphereGeometry(.055,12,8),new THREE.MeshBasicMaterial({color:0xff2a2a}));scene.add(navLight);
+  // fuselage side the wing is bolted to
+  const white=std({color:0xe9edf0,metalness:.3,roughness:.4});
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,3.2,32),white);body.rotation.x=Math.PI/2;body.position.set(-.82,-.55,-.1);scene.add(body);
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(.75,32,16),white);nose.scale.z=1.3;nose.position.set(-.82,-.55,1.5);scene.add(nose);
+  const tail=new THREE.Mesh(new THREE.ConeGeometry(.75,1.8,32),white);tail.rotation.x=-Math.PI/2;tail.position.set(-.82,-.55,-2.6);scene.add(tail);
+  const glassM=std({color:0x1d3346,metalness:.9,roughness:.1});
+  const win=new THREE.Mesh(new THREE.BoxGeometry(.05,.3,1.1),glassM);win.position.set(-.09,-.45,.35);scene.add(win);
+  const floor=new THREE.GridHelper(20,20,0x46525e,0x2b343d);floor.position.set(4,FLOOR,0);scene.add(floor);
+  block=new THREE.Mesh(box,std({color:0xffc247,metalness:.3,roughness:.6}));scene.add(block);
+  rope=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xdddddd}));rope.frustumCulled=false;scene.add(rope);
+  resize();
+}
+function resize(){if(!R)return;const w=cv.clientWidth,h=cv.clientHeight;R.setPixelRatio(Math.min(2,devicePixelRatio||1));R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);
+const o=new THREE.Object3D(),col=new THREE.Color(),Z=new THREE.Vector3(1,0,0),dir=new THREE.Vector3(),va=new THREE.Vector3(),vb=new THREE.Vector3();
+const SIZE={cap:.045,stringer:.025,web:.018,rib:.022,skin:.006};
+function beam(mesh,n,ax,ay,az,bx,by,bz,w){
+  dir.set(bx-ax,by-ay,bz-az);const l=dir.length()||1e-6;o.position.set((ax+bx)/2,(ay+by)/2,(az+bz)/2);
+  o.quaternion.setFromUnitVectors(Z,dir.divideScalar(l));o.scale.set(l,w,w);o.updateMatrix();mesh.setMatrixAt(n,o.matrix);
+}
+function ball(mesh,n,x,y,z,r){o.position.set(x,y,z);o.quaternion.identity();o.scale.set(r,r,r);o.updateMatrix();mesh.setMatrixAt(n,o.matrix)}
+function drawSkin(){
+  const pos=skinMesh.geometry.attributes.position,cl=skinMesh.geometry.attributes.color,rv=rivets.geometry.attributes.position;
+  const grid=[];
+  for(let t=0;t<2;t++){grid[t]=[];for(let s=0;s<=BAYS;s++){grid[t][s]=US.map(u=>skinPoint(s,u,t,new THREE.Vector3()))}}
+  const flat=skins.map(k=>!(mem[k.d1].dead&&mem[k.d2].dead));
+  let v=0,r=0;
+  for(let t=0;t<2;t++)for(let s=0;s<BAYS;s++){
+    // skins[] is stored per bay as bottom front, bottom rear, top front, top rear
+    for(let i=0;i<NU-1;i++){
+      const mid=(US[i]+US[i+1])/2,k=skins[s*4+t*2+(mid<.5?0:1)];
+      const a=grid[t][s][i],b=grid[t][s+1][i],c=grid[t][s+1][i+1],d=grid[t][s][i+1];
+      const rest=(US[i+1]-US[i])*CHORD;
+      const torn=!flat[s*4+t*2+(mid<.5?0:1)]||a.distanceTo(b)>BL*1.12||d.distanceTo(c)>BL*1.12||a.distanceTo(d)>rest*1.6+.05;
+      if(s>=BAYS-1)col.set(0xc8322b);else col.set(i===0||i===1?0xaeb9c2:0xe8ecef);
+      if(mem[k.d1].S<-30e6||mem[k.d2].S<-30e6)col.multiplyScalar((i+s)%2?.82:.93); // buckled skin ripples
+      for(const q of torn?[a,a,a,a,a,a]:[a,b,c,a,c,d]){pos.setXYZ(v,q.x,q.y,q.z);cl.setXYZ(v,col.r,col.g,col.b);v++}
+      const lift=t?.004:-.004;
+      for(const q of [a,d,va.copy(a).lerp(b,.5)])rv.setXYZ(r++,torn?0:q.x,torn?-99:q.y+lift,torn?0:q.z);
+    }
+  }
+  pos.needsUpdate=cl.needsUpdate=rv.needsUpdate=true;skinMesh.geometry.computeVertexNormals();
+  // aileron and flap gaps
+  const ln=flaps.geometry.attributes.position;let n=0;
+  const seg=(a,b)=>{const bad=a.distanceTo(b)>.8;for(const q of [a,b])ln.setXYZ(n++,bad?0:q.x,bad?-99:q.y+.008,bad?0:q.z)};
+  for(const [from,to] of [[1,8],[9,15]]){for(let s=from;s<to;s++)seg(grid[1][s][7],grid[1][s+1][7]);for(const s of [from,to]){seg(grid[1][s][7],grid[1][s][8]);seg(grid[1][s][8],grid[1][s][9])}}
+  while(n<200)ln.setXYZ(n++,0,-99,0);ln.needsUpdate=true;
+  const tip=grid[1][BAYS][1];navLight.position.copy(tip).x+=.04;
+  const m=skinMesh.material;m.opacity=skinMode===1?.25:1;m.depthWrite=skinMode!==1;
+  skinMesh.visible=skinMode!==2;rivets.visible=flaps.visible=skinMode===0;
+}
+function draw(){
+  if(!R)return;
+  let bolts=0;
+  for(let j=0;j<M;j++){
+    const m=mem[j],a=m.a,b=m.b;
+    if(m.dead||(m.kind==='skin'&&skinMode!==2)){o.scale.set(0,0,0);o.updateMatrix();frameMesh.setMatrixAt(j,o.matrix);continue}
+    beam(frameMesh,j,px[a],py[a],pz[a],px[b],py[b],pz[b],SIZE[m.kind]);
+    if(skinMode)col.setHSL(.6*(1-Math.min(1,m.use)),.75,m.buckled?.35:.55);else col.set(m.buckled?0x6d7a58:0x9aab7a); // zinc chromate primer
+    frameMesh.setColorAt(j,col);
+    if(m.count<100&&m.kind!=='skin'){const big=m.type!=='rivet';
+      for(const [p,q] of [[a,b],[b,a]])for(let n=1;n<=(big?3:1);n++){const t=n*(big?.07:.09);ball(boltMesh,bolts++,px[p]+(px[q]-px[p])*t,py[p]+(py[q]-py[p])*t,pz[p]+(pz[q]-pz[p])*t+(m.kind==='web'?.012:0),big?.03:.012)}}
+  }
+  boltMesh.count=bolts;
+  let w=0,e=0;
+  for(const r of ropes)for(let i=0;i<r.n-1;i++){const a=i*3,p=r.p;
+    if(r.cut[i]){ball(ends,e++,p[a],p[a+1],p[a+2],r.d.r*1.7);ball(ends,e++,p[a+3],p[a+4],p[a+5],r.d.r*1.7);o.scale.set(0,0,0);o.updateMatrix();wireMesh.setMatrixAt(w,o.matrix)}
+    else beam(wireMesh,w,p[a],p[a+1],p[a+2],p[a+3],p[a+4],p[a+5],r.d.r);
+    wireMesh.setColorAt(w,col.set(r.d.col));w++}
+  ends.count=e;
+  for(let i=0;i<80;i++){const q=debris[i];
+    if(q)beam(debMesh,i,q.x-q.dx*.8,q.y-q.dy*.8,q.z-q.dz*.8,q.x+q.dx*.8,q.y+q.dy*.8,q.z+q.dz*.8,.022);else{o.scale.set(0,0,0);o.updateMatrix();debMesh.setMatrixAt(i,o.matrix)}}
+  for(const x of [frameMesh,boltMesh,wireMesh,ends,debMesh]){x.instanceMatrix.needsUpdate=true;if(x.instanceColor)x.instanceColor.needsUpdate=true}
+  drawSkin();
+  const i=nid(load.station,1,0),on=load.kg>1;block.visible=rope.visible=on;
+  if(on){const side=.18+Math.cbrt(load.kg/7800)*.7,y=Math.max(FLOOR+side/2,py[i]-.5-side/2);
+    block.position.set(px[i],y,pz[i]);block.scale.set(side,side,side);
+    const rp=rope.geometry.attributes.position;rp.setXYZ(0,px[i],py[i],pz[i]);rp.setXYZ(1,px[i],y+side/2,pz[i]);rp.needsUpdate=true}
+  const dist=Math.max(4.8/(.315*cam.aspect),8)*zoom,tx=3.4,ty=-.7;
+  cam.position.set(tx+dist*Math.sin(yaw)*Math.cos(pitch),ty+dist*Math.sin(pitch),dist*Math.cos(yaw)*Math.cos(pitch));cam.lookAt(tx,ty,0);
+  R.render(scene,cam);
+}
+function fly(dt){ // broken pieces fall freely
+  for(const q of debris){if(q.y<=FLOOR)continue;q.vy-=G*dt;q.x+=q.vx*dt;q.y=Math.max(FLOOR,q.y+q.vy*dt);q.z+=q.vz*dt}
+}
+const touches=new Map();
+cv.onpointerdown=e=>{touches.set(e.pointerId,[e.clientX,e.clientY]);cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{const p=touches.get(e.pointerId);if(!p)return;
+  if(touches.size===1){yaw-=(e.clientX-p[0])*.01;pitch=Math.max(-.6,Math.min(1.4,pitch+(e.clientY-p[1])*.008))}
+  else if(touches.size===2){const q=[...touches].find(t=>t[0]!==e.pointerId)[1],was=Math.hypot(p[0]-q[0],p[1]-q[1]),now=Math.hypot(e.clientX-q[0],e.clientY-q[1]);if(now>0)zoom=Math.max(.2,Math.min(1.8,zoom*was/now))}
+  touches.set(e.pointerId,[e.clientX,e.clientY])};
+cv.onpointerup=cv.onpointercancel=e=>touches.delete(e.pointerId);
+cv.onwheel=e=>{e.preventDefault();zoom=Math.max(.2,Math.min(1.8,zoom*(e.deltaY>0?1.08:.93)))};
+
+const hang=()=>{hung=true;load.target=+$('kg').value};
+function updateUI(){
+  $('bend').textContent=Math.round((restY-tipY())*100)+' cm';
+  $('str').textContent=Math.round(stats.maxS)+' MPa';
+  $('bolt').textContent=Math.round(stats.root)+'%';
+  $('brk').textContent=stats.broken;
+  $('shr').textContent=stats.sheared;
+  $('gload').textContent=(load.kg/AC_MASS).toFixed(2)+' g';
+  $('gload').className=load.kg>=ULT_KG?'bad':load.kg>=LIMIT_KG?'warn':'';
+  let st='Safe',cl='';
+  if(stats.broken>0){st='Broken';cl='bad'}
+  else if(stats.yielded){st='Yielding';cl='warn'}
+  else if(stats.use>0.8){st='Near limit';cl='warn'}
+  const se=$('stat');se.textContent=st;se.className=cl;
+  if(test&&test.active){$('kg').value=Math.round(load.kg/50)*50;$('kgo').textContent=Math.round(load.kg)+' kg'}
+}
+function newWing(){
+  build();load.station=+$('pos').value;hung=false;test=null;
+  makeRopes();settle();shown=0;
+  $('log').textContent='';$('res').hidden=true;
+  $('test').disabled=false;$('test').textContent='Test to failure';
+  $('kg').disabled=false;$('pos').disabled=false;
+  measure();updateUI();$('spd').textContent='1.00x';done=want=0;
+}
+function showResult(pass){
+  const r=$('res'),fg=v=>(v/AC_MASS).toFixed(2)+' g';
+  let h='<h2>Test result</h2>';
+  if(pass){
+    h+='<p><b>First yield:</b> '+Math.round(stats.yieldKg)+' kg ('+fg(stats.yieldKg)+')</p>';
+    h+='<p><b>First break:</b> '+Math.round(stats.failKg)+' kg ('+fg(stats.failKg)+')</p>';
+    h+='<p><b>Part:</b> '+stats.failName+'</p>';
+    h+='<p><b>Tip bend at break:</b> '+stats.failBend+' cm</p>';
+    const pct=stats.failKg/ULT_KG*100;
+    h+='<p><b>Of ultimate load:</b> '+pct.toFixed(0)+'%. '+(pct>=100?'The wing holds the full ultimate load.':'The wing fails below the ultimate load.')+'</p>';
+  }else{
+    h+='<p>The wing held '+Math.round(load.kg)+' kg ('+fg(load.kg)+') with no break. That is '+((load.kg/ULT_KG)*100).toFixed(0)+'% of the ultimate load.</p>';
+    if(stats.yielded)h+='<p><b>First yield:</b> '+Math.round(stats.yieldKg)+' kg ('+fg(stats.yieldKg)+')</p>';
+    h+='<p><b>Tip bend at end:</b> '+Math.round((restY-tipY())*100)+' cm</p>';
+  }
+  h+='<p class="note">Limit load is '+LIMIT_KG+' kg ('+G_LIMIT+' g). Ultimate load is '+ULT_KG+' kg ('+G_ULT+' g).</p>';
+  r.innerHTML=h;r.hidden=false;
+}
+function endTest(pass){
+  test.active=false;test.done=true;load.target=load.kg;load.rate=null;
+  $('kg').value=Math.round(load.kg/50)*50;$('kgo').textContent=Math.round(load.kg)+' kg';
+  $('test').disabled=false;$('test').textContent='Test to failure';
+  $('kg').disabled=false;$('pos').disabled=false;
+  showResult(pass);
+}
+function startTest(){
+  newWing();
+  hung=true;test={active:true,done:false};
+  load.rate=TEST_RATE;load.target=MAXKG;
+  $('test').disabled=true;$('test').textContent='Testing…';
+  $('kg').disabled=true;$('pos').disabled=true;
+}
+$('kg').oninput=e=>{if(test&&test.active){e.target.value=Math.round(load.kg/50)*50;return}$('kgo').textContent=e.target.value+' kg';if(hung)hang()};
+$('pos').oninput=e=>{$('poso').textContent=(e.target.value*BL).toFixed(1)+' m';if(test&&test.active){e.target.value=load.station;return}load.station=+e.target.value;load.kg=0;load.target=0;hung=false};
+$('hang').onclick=()=>{if(test&&test.active)return;hang()};
+$('off').onclick=()=>{if(test&&test.active)return;hung=false;load.target=0};
+$('reset').onclick=newWing;
+$('test').onclick=startTest;
+$('slow').onclick=e=>{slow=!slow;e.target.setAttribute('aria-pressed',slow)};
+$('skin').onclick=e=>{skinMode=(skinMode+1)%3;e.target.textContent=['Skin: solid','Skin: see-through','Skin: off'][skinMode]};
+$('view').onclick=()=>{yaw=.55;pitch=.36;zoom=1};
+for(const b of document.querySelectorAll('[data-kg]'))b.onclick=()=>{
+  if(test&&test.active)return;
+  const kg=+b.dataset.kg;
+  if(load.station!==BAYS)load.kg=0;
+  $('kg').value=kg;$('kgo').textContent=kg+' kg';
+  $('pos').value=16;$('poso').textContent='8.0 m';load.station=BAYS;
+  if(kg===0){hung=false;load.target=0}else{hung=true;load.target=kg}
+};
+makeRopes();
+try{view()}catch(e){R=null;$('err').hidden=false;console.error(e)}
+
+let last=performance.now(),acc=0,ui=0,done=0,want=0;
+function frame(t){
+  const real=Math.min(.05,Math.max(0,(t-last)/1000));last=t;
+  const sim=real*(slow?.1:1);acc+=sim;want+=sim;
+  const start=performance.now();let n=0;
+  while(acc>=DT){step();acc-=DT;done+=DT;if(!(++n&31)&&performance.now()-start>10)break}
+  if(acc>0.05)acc=0.05; // keep a short backlog instead of dropping all of it
+  if(test&&test.active&&!test.done){
+    if(stats.failKg!=null)endTest(true);else if(load.kg>=MAXKG-1)endTest(false);
+  }
+  fly(n*DT);moveRopes(n*DT);draw();
+  if(t-ui>250){ui=t;measure();updateUI();
+    $('spd').textContent=(want?done/want*(slow?.1:1):1).toFixed(2)+'x';done=want=0;
+    while(shown<log.length&&shown<12){const li=document.createElement('li');li.textContent=log[shown++];$('log').appendChild(li)}
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+
+</body></html>
