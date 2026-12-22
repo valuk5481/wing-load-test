@@ -3,19 +3,30 @@
 <meta name="claude:search" content="3D aircraft wing structural test for phones. Choose a weight up to 4000 kg, hang it on the wing and watch spars, ribs, skin, bolts and rivets bend, yield, buckle and break in real time. A stress test simulator for an aluminium light aircraft wing.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
-/* layout: 3D wing, weight control, readouts */
-:root{color-scheme:dark;--bg:#11151a;--panel:#1b222a;--ink:#e9eef3;--dim:#93a1ad;--line:#323c46;--acc:#ffc247;--bad:#ff6257}
-body{background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
-main{max-width:520px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:10px}
-h1{font-size:18px;margin:0}
-canvas{width:100%;height:380px;display:block;touch-action:none}
-button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;font:600 14px system-ui}
+/* layout: wing stage, weight control, readouts */
+:root{color-scheme:dark;--bg:#0b1118;--panel:#151f2a;--ink:#edf4fa;--dim:#9aabba;--line:#2b3b4a;--acc:#ffc247;--bad:#ff6257;--cyan:#71d9e8}
+body{background:radial-gradient(ellipse at 50% -20%,#1b2c3b 0,var(--bg) 62%);color:var(--ink);font-family:system-ui,sans-serif;min-height:100vh}
+main{max-width:1260px;margin:0 auto;padding:28px max(22px,env(safe-area-inset-left,0px)) 36px max(22px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,.9fr);align-items:start;gap:14px}
+.topbar,.notes{grid-column:1/-1}
+.topbar{padding:4px 2px 10px}
+.eyebrow{color:var(--cyan)!important;font-size:11px!important;font-weight:750;letter-spacing:.16em;margin-bottom:8px!important}
+h1{font-size:clamp(24px,3vw,36px);letter-spacing:-.035em;margin:0}
+.lede{margin-top:6px!important;font-size:14px!important}
+.stage,.controls,.notes p{background:linear-gradient(145deg,#17222d,#111923);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 42px #0003}
+.stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 43%,#243747 0,#17232e 48%,#101820 100%)}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#ffffff08,transparent 35%);border-radius:inherit}
+.stage-label{position:absolute;top:16px;left:18px;z-index:1;color:#b4c3cf;font-size:10px;font-weight:700;letter-spacing:.14em}
+canvas{width:100%;height:clamp(380px,48vw,590px);display:block;touch-action:none}
+#err{position:absolute;z-index:2;top:50%;left:12px;right:12px;padding:12px;text-align:center;background:#101820dd;border-radius:8px}
+.controls{padding:18px;display:flex;flex-direction:column;gap:10px}
+button{background:linear-gradient(160deg,#1d2a36,#17212b);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:12px;font:600 14px system-ui;transition:border-color .18s,background .18s,transform .18s}
+button:hover:not(:disabled){border-color:#62788a;background:#243444;transform:translateY(-1px)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button:disabled{opacity:.5}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
 [aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
-#hang{background:var(--acc);color:#221600;border:0}
-#test{background:var(--bad);color:#1d0503;border:0;font-weight:700}
+#hang{background:linear-gradient(135deg,#ffd36b,var(--acc));color:#221600;border:0}
+#test{background:linear-gradient(135deg,#ff8173,var(--bad));color:#1d0503;border:0;font-weight:750}
 .presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .presets button{padding:8px 4px;font-size:12px}
 label{display:block;font-size:13px;color:var(--dim)}label output{float:right;color:var(--ink);font-weight:600;font-size:18px}
@@ -25,23 +36,30 @@ input[type=range]:disabled{opacity:.6}
 .marks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 .marks span::before{content:"";position:absolute;left:50%;top:-6px;width:1px;height:6px;background:currentColor}
 .g{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.g div{background:var(--panel);border-radius:6px;padding:8px 10px;font-size:11px;color:var(--dim);min-width:0}
+.g div{background:linear-gradient(145deg,#1d2a36,#17212b);border:1px solid #263541;border-radius:9px;padding:9px 11px;font-size:11px;color:var(--dim);min-width:0}
 .g b{display:block;color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums;margin-top:2px}
 .g b.warn{color:var(--acc)}
 .g b.bad{color:var(--bad)}
 .legend .bar{height:8px;border-radius:4px;background:linear-gradient(90deg,hsl(216,75%,55%),hsl(162,75%,48%),hsl(108,75%,48%),hsl(54,75%,50%),hsl(0,80%,55%))}
 .legend .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:3px}
-#res{background:var(--panel);border:1px solid var(--acc);border-radius:8px;padding:10px 12px;font-size:13px}
+#res{background:var(--panel);border:1px solid var(--acc);border-radius:10px;padding:10px 12px;font-size:13px}
 #res h2{font-size:14px;margin:0 0 6px;color:var(--acc)}
 #res p{margin:2px 0;color:var(--ink)}
 #res .note{color:var(--dim);font-size:12px;margin-top:6px}
 #log{min-height:5em;margin:0;padding-left:18px;font-size:13px;color:var(--bad)}
 p{margin:0;color:var(--dim);font-size:13px;line-height:1.5}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.notes p{padding:14px 16px}
+@media(max-width:820px){main{max-width:680px;grid-template-columns:minmax(0,1fr);padding:18px 16px 28px}.topbar,.notes{grid-column:auto}.topbar{order:0}.stage{order:1}canvas{height:clamp(320px,75vw,460px)}.controls{order:2}.notes{order:3;grid-template-columns:1fr}}
+@media(max-width:420px){main{padding-inline:12px}.controls{padding:14px}.row{gap:6px}.row button{padding:10px 6px;font-size:12px}.presets{gap:5px}.presets button{font-size:11px}}
 </style>
 <main>
-<h1>8 m aluminium wing load test</h1>
+<header class="topbar"><p class="eyebrow">FLIGHT STRUCTURES · LOAD LAB</p><h1>8 m aluminium wing load test</h1><p class="lede">A live structural test of a cantilever wing. Add a load, inspect the load path, and watch the frame respond.</p></header>
+<section class="stage" aria-label="Interactive 3D wing model"><span class="stage-label">LIVE STRUCTURAL MODEL · DRAG TO ORBIT</span>
 <canvas id="c" role="img" aria-label="3D wing fixed at one end. Drag to rotate, pinch to zoom."></canvas>
 <p id="err" hidden>The 3D view could not load. Check your connection and reload.</p>
+</section>
+<section class="controls" aria-label="Load test controls">
 <div class="presets" role="group" aria-label="Load presets">
 <button type="button" data-kg="0">Empty</button>
 <button type="button" data-kg="600">1 g cruise</button>
@@ -65,9 +83,12 @@ p{margin:0;color:var(--dim);font-size:13px;line-height:1.5}
 <div class="legend" aria-hidden="true"><div class="bar"></div><div class="lbl"><span>Relaxed</span><span>Half strength</span><span>Failing</span></div></div>
 <section id="res" hidden aria-live="polite"></section>
 <ul id="log" aria-live="polite"></ul>
-<p>Switch the skin to see-through to look inside. There, colour shows how close each part is to failing: blue is relaxed, green, yellow, then red.</p>
+</section>
+<section class="notes" aria-label="About this simulation">
+<p>Switch the skin to see-through to look inside. There, colour shows how close each part is to failing: blue is relaxed, green, yellow, then red. Buckled members are measured against their reduced post-buckling capacity.</p>
 <p>The wing is sized for a 600 kg light aircraft. Limit load is 3.8 g (2280 kg with the weight at the tip). Ultimate load is 5.7 g (3420 kg). "Test to failure" adds weight on its own until the wing yields and then breaks, and shows the result.</p>
 <p>The model is a 3D frame of elastic-plastic 7075-T6 parts with gravity, buckling, and bolt and rivet shear limits. It is a simplification of a real wing: skin panels are represented by braces, fasteners act as a strength limit per joint, and there is no crack growth or fatigue. Wires, cables and the fuel line hang and snap but add no strength, and skin tearing is shown in whole strips. Do not use it to design anything that flies.</p>
+</section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -147,7 +168,8 @@ function step(){
     m.S=S;m.F=F;
     const joint=m.count*BOLT[m.type];
     if(Math.abs(F)>joint){fail(m,'sheared its '+m.count+(m.type==='rivet'?' rivets':' bolts'),true);continue}
-    m.use=Math.max(Math.abs(F)/joint,S>0?S/SU:-S/m.comp);
+    const compressionLimit=m.buckled?m.comp*.35:m.comp;
+    m.use=Math.max(Math.abs(F)/joint,S>0?S/SU:-S/compressionLimit);
     // axial force plus material damping along the part
     const rv=((vx[b]-vx[a])*dx+(vy[b]-vy[a])*dy+(vz[b]-vz[a])*dz)/len;
     const T=(F+rv*E*m.A/m.L*2.5e-5)/len;
@@ -175,7 +197,7 @@ function settle(){for(let i=0;i<50000;i++)step();restY=tipY();time=0}
 settle();
 
 // ---- airfoil skin wrapped over the structure ----
-const US=[0,.025,.08,.22,.36,.5,.64,.78,.9,1],CHORD=1.5,NU=US.length,SPAR=[.22,.5,.78];
+const US=[0,.012,.03,.06,.1,.16,.22,.3,.38,.46,.54,.62,.7,.78,.84,.9,.95,1],CHORD=1.5,NU=US.length,SPAR=[.22,.5,.78];
 function foil(u,thk,top){const y=5*thk*(.2969*Math.sqrt(u)-.126*u-.3516*u*u+.2843*u**3-.1015*u**4),camber=.02*Math.sin(Math.PI*u)*CHORD;return camber+(top?y:-y)*CHORD}
 const P3=i=>new THREE.Vector3(px[i],py[i],pz[i]);
 function skinPoint(s,u,top,out){
@@ -250,8 +272,10 @@ let R=null,scene,cam,frameMesh,boltMesh,wireMesh,ends,skinMesh,rivets,flaps,bloc
 const cv=$('c');
 function view(){
   R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-  scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(35,1,.1,200);
-  scene.add(new THREE.HemisphereLight(0xe6f0ff,0x2a2e34,.8));const sun=new THREE.DirectionalLight(0xffffff,.75);sun.position.set(3,6,4);scene.add(sun);
+  R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;R.outputEncoding=THREE.sRGBEncoding;
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x111a23);cam=new THREE.PerspectiveCamera(35,1,.1,200);
+  scene.add(new THREE.HemisphereLight(0xe6f0ff,0x2a2e34,1.05));const sun=new THREE.DirectionalLight(0xfff1d8,1.8);sun.position.set(3,8,5);scene.add(sun);
+  const rim=new THREE.DirectionalLight(0x8ccfea,1.1);rim.position.set(-5,3,-7);scene.add(rim);
   const box=new THREE.BoxGeometry(1,1,1),std=o=>new THREE.MeshStandardMaterial(o);
   const inst=(g,m,n)=>{const x=new THREE.InstancedMesh(g,m,n);x.frustumCulled=false;scene.add(x);return x};
   frameMesh=inst(box,std({metalness:.4,roughness:.45}),M);
@@ -264,7 +288,7 @@ function view(){
   const quads=BAYS*(NU-1)*2,g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(quads*18),3));
   g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(quads*18),3));
-  skinMesh=new THREE.Mesh(g,std({vertexColors:true,metalness:.25,roughness:.38,side:THREE.DoubleSide,transparent:true,flatShading:true}));skinMesh.frustumCulled=false;scene.add(skinMesh);
+  skinMesh=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({vertexColors:true,metalness:.62,roughness:.28,clearcoat:.55,clearcoatRoughness:.32,side:THREE.DoubleSide,transparent:true,flatShading:false}));skinMesh.frustumCulled=false;scene.add(skinMesh);
   const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(quads*9),3));
   rivets=new THREE.Points(rg,new THREE.PointsMaterial({color:0x7d8891,size:.018}));rivets.frustumCulled=false;scene.add(rivets);
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(600),3));
@@ -284,7 +308,7 @@ function view(){
 }
 function resize(){if(!R)return;const w=cv.clientWidth,h=cv.clientHeight;R.setPixelRatio(Math.min(2,devicePixelRatio||1));R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);
-const o=new THREE.Object3D(),col=new THREE.Color(),Z=new THREE.Vector3(1,0,0),dir=new THREE.Vector3(),va=new THREE.Vector3(),vb=new THREE.Vector3();
+const o=typeof THREE==='undefined'?null:new THREE.Object3D(),col=typeof THREE==='undefined'?null:new THREE.Color(),Z=typeof THREE==='undefined'?null:new THREE.Vector3(1,0,0),dir=typeof THREE==='undefined'?null:new THREE.Vector3(),va=typeof THREE==='undefined'?null:new THREE.Vector3(),vb=typeof THREE==='undefined'?null:new THREE.Vector3();
 const SIZE={cap:.045,stringer:.025,web:.018,rib:.022,skin:.006};
 function beam(mesh,n,ax,ay,az,bx,by,bz,w){
   dir.set(bx-ax,by-ay,bz-az);const l=dir.length()||1e-6;o.position.set((ax+bx)/2,(ay+by)/2,(az+bz)/2);
@@ -304,7 +328,7 @@ function drawSkin(){
       const a=grid[t][s][i],b=grid[t][s+1][i],c=grid[t][s+1][i+1],d=grid[t][s][i+1];
       const rest=(US[i+1]-US[i])*CHORD;
       const torn=!flat[s*4+t*2+(mid<.5?0:1)]||a.distanceTo(b)>BL*1.12||d.distanceTo(c)>BL*1.12||a.distanceTo(d)>rest*1.6+.05;
-      if(s>=BAYS-1)col.set(0xc8322b);else col.set(i===0||i===1?0xaeb9c2:0xe8ecef);
+      if(s>=BAYS-1)col.set(0xc8322b);else if(t===1&&(i===6||i===7))col.set(0x2d789b);else col.set(i===0||i===1?0xb8c8d3:0xe8ecef);
       if(mem[k.d1].S<-30e6||mem[k.d2].S<-30e6)col.multiplyScalar((i+s)%2?.82:.93); // buckled skin ripples
       for(const q of torn?[a,a,a,a,a,a]:[a,b,c,a,c,d]){pos.setXYZ(v,q.x,q.y,q.z);cl.setXYZ(v,col.r,col.g,col.b);v++}
       const lift=t?.004:-.004;
